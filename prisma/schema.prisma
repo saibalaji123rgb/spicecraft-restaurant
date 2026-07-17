@@ -1,0 +1,266 @@
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id                String           @id @default(uuid())
+  name              String
+  email             String           @unique
+  passwordHash      String
+  salt              String
+  phone             String?
+  role              String           @default("CUSTOMER") // "CUSTOMER", "SUPER_ADMIN", "MANAGER", "KITCHEN_STAFF", "DELIVERY_PARTNER"
+  emailVerified     Boolean          @default(false)
+  verificationToken String?
+  resetToken        String?
+  resetTokenExpires DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  
+  orders            Order[]          @relation("CustomerOrders")
+  deliveryOrders    Order[]          @relation("DeliveryOrders")
+  addresses         Address[]
+  favorites         Favorite[]
+  wishlist          WishlistItem[]
+  recentlyViewed    RecentlyViewed[]
+  reviews           Review[]
+  tickets           Ticket[]
+}
+
+model Address {
+  id        String   @id @default(uuid())
+  label     String   // "Home", "Work", "Other"
+  street    String
+  city      String
+  zipCode   String
+  isDefault Boolean  @default(false)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+}
+
+model Category {
+  id       String    @id @default(uuid())
+  name     String
+  slug     String    @unique
+  image    String
+  products Product[]
+}
+
+model Product {
+  id             String           @id @default(uuid())
+  name           String
+  description    String
+  price          Float
+  image          String
+  rating         Float            @default(4.5)
+  prepTime       Int              @default(15)
+  dietary        String           // Comma-separated list: e.g., "spicy,vegetarian"
+  isAvailable    Boolean          @default(true)
+  isFeatured     Boolean          @default(false)
+  categoryId     String
+  category       Category         @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  orderItems     OrderItem[]
+  createdAt      DateTime         @default(now())
+  
+  reviews        Review[]
+  favorites      Favorite[]
+  wishlist       WishlistItem[]
+  recentlyViewed RecentlyViewed[]
+  recipes        Recipe[]
+}
+
+model Favorite {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+}
+
+model WishlistItem {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+}
+
+model RecentlyViewed {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  viewedAt  DateTime @default(now())
+}
+
+model Review {
+  id        String   @id @default(uuid())
+  rating    Int
+  comment   String
+  images    String?  // Comma-separated image URLs
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userName  String
+  createdAt DateTime @default(now())
+}
+
+model Ingredient {
+  id              String    @id @default(uuid())
+  name            String
+  stock           Float
+  unit            String    // "g", "kg", "ml", "pcs", "l"
+  lowStockAlertAt Float     @default(100)
+  expiryDate      DateTime?
+  supplierName    String?
+  supplierContact String?
+  purchaseHistory String?   // JSON log of purchases
+  recipes         Recipe[]
+}
+
+model Recipe {
+  id             String     @id @default(uuid())
+  productId      String
+  product        Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  ingredientId   String
+  ingredient     Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  quantityNeeded Float      // e.g. 50 grams
+}
+
+model Order {
+  id                   String      @id @default(uuid())
+  customerName         String
+  customerEmail        String
+  customerPhone        String
+  address              String
+  city                 String
+  zipCode              String
+  paymentMethod        String      // "CARD", "PAYPAL", "COD", "UPI"
+  status               String      @default("PENDING") // "PENDING", "ACCEPTED", "PREPARING", "READY", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"
+  total                Float
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+  items                OrderItem[]
+  
+  // Custom auth relations
+  userId               String?
+  user                 User?       @relation("CustomerOrders", fields: [userId], references: [id], onDelete: SetNull)
+  
+  // Payment gateway details
+  paymentId            String?
+  transactionId        String?
+  paymentStatus        String?     @default("PENDING") // "PENDING", "SUCCESS", "FAILED"
+  paymentAmount        Float?
+  paymentTime          DateTime?
+  
+  // Table QR Details
+  tableNumber          Int?
+  
+  // Checkout summaries
+  deliveryInstructions String?
+  couponCode           String?
+  discountAmount       Float?      @default(0)
+  deliveryFee          Float?      @default(50)
+  taxAmount            Float?      @default(0)
+  
+  // Delivery partner assignment
+  deliveryPartnerId    String?
+  deliveryPartner      User?       @relation("DeliveryOrders", fields: [deliveryPartnerId], references: [id], onDelete: SetNull)
+  payments             Payment[]
+}
+
+model OrderItem {
+  id        String  @id @default(uuid())
+  orderId   String
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+  quantity  Int
+  price     Float
+}
+
+model Ticket {
+  id            String   @id @default(uuid())
+  customerName  String
+  customerEmail String
+  subject       String
+  message       String
+  response      String?
+  status        String   @default("OPEN") // "OPEN", "RESOLVED"
+  userId        String?
+  user          User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt     DateTime @default(now())
+}
+
+model Coupon {
+  id            String   @id @default(uuid())
+  code          String   @unique
+  type          String   // "PERCENT", "FIXED", "FREE_DELIVERY"
+  value         Float
+  minOrderValue Float    @default(0)
+  expiresAt     DateTime
+  isActive      Boolean  @default(true)
+  usageLimit    Int      @default(1)
+  usageCount    Int      @default(0)
+  isOneTime     Boolean  @default(true)
+  createdAt     DateTime @default(now())
+}
+
+model Payment {
+  id            String               @id @default(uuid())
+  orderId       String
+  order         Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  amount        Float
+  currency      String               @default("INR")
+  method        String               // "UPI", "CARD", "NETBANKING", "WALLET", "COD"
+  status        String               @default("PENDING") // "PENDING", "SUCCESS", "FAILED", "CANCELLED", "REFUNDED"
+  gateway       String               @default("RAZORPAY")
+  transactionId String?              @unique
+  customerId    String?
+  refundStatus  String?              @default("NONE") // "NONE", "REQUESTED", "APPROVED", "COMPLETED", "FAILED"
+  refundAmount  Float?               @default(0)
+  adminNotes    String?
+  createdAt     DateTime             @default(now())
+  completedAt   DateTime?
+  transactions  PaymentTransaction[]
+}
+
+model PaymentTransaction {
+  id        String   @id @default(uuid())
+  paymentId String
+  payment   Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  action    String   // "CREATED", "CALLBACK_RECEIVED", "REFUND_INITIATED", "REFUND_COMPLETED"
+  status    String
+  payload   String   // JSON payload string
+  createdAt DateTime @default(now())
+}
+
+model Invoice {
+  id            String   @id @default(uuid())
+  orderId       String   @unique
+  invoiceNumber String   @unique
+  pdfUrl        String?
+  sentAt        DateTime?
+  createdAt     DateTime @default(now())
+}
+
+model OTPVerification {
+  id        String   @id @default(uuid())
+  phone     String
+  code      String
+  attempts  Int      @default(0)
+  expiresAt DateTime
+  verified  Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
